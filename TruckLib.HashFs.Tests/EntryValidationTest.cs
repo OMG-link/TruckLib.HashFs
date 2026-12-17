@@ -2,8 +2,34 @@ using System.Text;
 
 namespace TruckLib.HashFs.Tests
 {
+    [CollectionDefinition("Navigation entries", DisableParallelization = true)]
+    public class NavigationEntryCollection { }
+
+    [Collection("Navigation entries")]
     public class EntryValidationTest
     {
+        [Fact]
+        public void NavigationAcceptsEquivalentEntriesFromEitherReader()
+        {
+            const string mode = "LinkEts2Nav.NavigationOnly";
+            AppContext.TryGetSwitch(mode, out var previous);
+            try
+            {
+                AppContext.SetSwitch(mode, false);
+                using var standard = OpenReader(2, out var path);
+                AppContext.SetSwitch(mode, true);
+                using var compact = OpenReader(2, out _);
+                var original = Assert.IsType<EntryV2>(standard.GetEntry(path));
+                var entry = Assert.IsType<NavigationArchiveEntry>(compact.GetEntry(path));
+                var expected = standard.Extract(path)[0];
+                Assert.Equal(expected, compact.Extract(original, path)[0]);
+                Assert.Equal(expected, standard.Extract(entry, path)[0]);
+                original.IsDirectory = !original.IsDirectory;
+                Assert.Throws<FileNotFoundException>(() => compact.Extract(original, path));
+            }
+            finally { AppContext.SetSwitch(mode, previous); }
+        }
+
         [Theory]
         [InlineData(1)]
         [InlineData(2)]

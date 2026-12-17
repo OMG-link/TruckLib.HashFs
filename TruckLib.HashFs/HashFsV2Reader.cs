@@ -73,7 +73,8 @@ namespace TruckLib.HashFs
         public override byte[][] Extract(IEntry entry, string path)
         {
             if (entry is null || !Entries.TryGetValue(entry.Hash, out var stored)
-                || !EqualityComparer<IEntry>.Default.Equals(stored, entry))
+                || (!ReferenceEquals(stored, entry) && !EqualityComparer<IEntry>.Default.Equals(stored, entry)
+                    && !NavigationArchiveEntry.MatchesOtherRepresentation(stored, entry)))
                 throw new FileNotFoundException();
 
             if (entry is EntryV2 v2 && v2.TobjMetadata != null)
@@ -207,9 +208,13 @@ namespace TruckLib.HashFs
             using var mr = new BinaryReader(metadataTableStream);
 
             var meta = new MainMetadata();
+            bool compact = AppContext.TryGetSwitch("LinkEts2Nav.NavigationOnly", out bool navigationOnly) && navigationOnly;
 
             foreach (var entry in entryTable)
             {
+                if (compact && NavigationArchiveEntry.TryAdd(Entries, entry, metadataTableBuffer))
+                    continue;
+
                 mr.BaseStream.Position = entry.MetadataIndex * MetadataTableBlockSize;
 
                 var chunkTypes = new MetadataChunkType[entry.MetadataCount];
